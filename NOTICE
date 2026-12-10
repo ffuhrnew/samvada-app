@@ -1,0 +1,10 @@
+samvada-app
+Copyright 2026 Friedrich Fuhr
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+samvada builds on the Reticulum Network Stack and LXMF by Mark Qvist
+(https://reticulum.network), which are published under the Reticulum License.
+We ask, without making it a condition of this license, that you respect the
+spirit of that license: do not use this software in systems designed to harm
+people, and do not use it to build AI/ML training datasets.

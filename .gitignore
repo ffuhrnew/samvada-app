@@ -1,0 +1,10 @@
+dist/
+build/
+node_modules/
+target/
+.venv/
+__pycache__/
+.env
+*.env
+*.token
+.DS_Store
