@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Connect to a samvada core</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f6f4; --fg: #1d1d1b; --muted: #6b6b66; --line: #d6d6d0; --accent: #2f6f5e; --err: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #181a19; --fg: #e8e8e4; --muted: #9a9a94; --line: #34372f; --accent: #6fb8a2; --err: #f2938c; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { padding: 28px 32px; }
+  h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
+  p.lead { margin: 0 0 22px; color: var(--muted); }
+  label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  input[type=text], input[type=password] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: transparent; color: inherit; font: inherit; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: normal; margin-top: 12px; }
+  .error { color: var(--err); min-height: 1.4em; margin: 16px 0 0; white-space: pre-wrap; }
+  button { margin-top: 18px; padding: 9px 18px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <h1>samvada</h1>
+  <p class="lead">Connect to a running samvada core.</p>
+  <form id="form">
+    <label for="url">Address</label>
+    <input id="url" type="text" spellcheck="false" autocomplete="off" placeholder="http://127.0.0.1:8000">
+    <div class="hint">For example http://10.10.10.156:8000. A core on this computer needs no token.</div>
+    <label for="token">Token</label>
+    <input id="token" type="password" autocomplete="off" placeholder="only if the core was started with --token">
+    <label class="check"><input id="remember" type="checkbox" checked> <span id="rememberText">Remember token (encrypted by the system)</span></label>
+    <p class="error" id="error" role="alert"></p>
+    <button id="go" type="submit">Connect</button>
+  </form>
+</main>
+<script src="connect.js"></script>
+</body>
+</html>
