@@ -3,12 +3,13 @@
 Desktop app for macOS, Windows and Linux for [samvada](https://github.com/ffuhrnew/samvada), a Reticulum / LXMF
 client core with plugins.
 
-The app is a **thin client**: it connects to a samvada core that is already running (on this computer or anywhere
-on the network) and talks to it only through the core's API v1 (HTTP `/api/v1` + WebSocket `/ws`). It contains no
-core code and starts no core. The interface is [samvada-web](https://github.com/ffuhrnew/samvada-web), bundled
+The app connects to a samvada core, either one that is already running (on this computer or anywhere on the
+network) or one the app starts itself as a child process (the *sidecar*, see below). It talks to the core only
+through its API v1 (HTTP `/api/v1` + WebSocket `/ws`) and contains no core code. The interface is [samvada-web](https://github.com/ffuhrnew/samvada-web), bundled
 into the app; [samvada-tui](https://github.com/ffuhrnew/samvada-tui) is the terminal sister.
 
-**Status:** first version – connect window, the full samvada-web UI, installers built by CI. No app icon yet.
+**Status:** connect window, the full samvada-web UI, optional own core (sidecar, needs samvada installed),
+installers built by CI. No app icon yet; the core is not bundled yet.
 
 ## Use
 
@@ -27,6 +28,18 @@ Start options (they win over the saved connection, and are not saved):
     samvada --url http://10.10.10.156:8000 --token-file ~/.samvada-token
     samvada --url http://10.10.10.156:8000 --token <token>     # visible in the process list, prefer --token-file
     SAMVADA_URL=http://10.10.10.156:8000 SAMVADA_TOKEN=<token> samvada
+
+### Own core on this computer (sidecar)
+
+If you have no core running, click *Start a local core on this computer* in the connect window (or start the app
+with `--local-core`). The app then runs `samvada --port 0 --ready-line --exit-on-stdin-eof` for you, on loopback,
+with a random token, and keeps its identity and data in the app's data folder (`<userData>/core`). When the app quits,
+the core stops with it. Your address in the network is that core's identity, so keep that folder.
+
+The app finds the core like this: `SAMVADA_CORE` (a full command), else `samvada` on the PATH, else a Python that can
+`import samvada` (`SAMVADA_PYTHON`, `python3`, `python`, `py -3`). Install it once with
+`pip install git+https://github.com/ffuhrnew/samvada` (Python 3.11 or newer). Bundling Python and the core into the
+installers is a later step.
 
 ## How it works
 
@@ -55,6 +68,7 @@ a tag `vX.Y.Z`; the installers are attached to the release.
 |---|---|
 | `src/main.js` | Electron main process: connection, windows, menu |
 | `src/proxy.js` | local same-origin server: samvada-web files + forwarding to the core |
+| `src/core.js` | starts and stops the sidecar core (command discovery, ready line) |
 | `src/config.js` | address/token from command line, environment or saved file |
 | `src/connect.*` | connect window |
 | `scripts/fetch-ui.mjs` | puts samvada-web's build into `ui/` |

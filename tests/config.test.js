@@ -25,8 +25,9 @@ test("normalizeUrl adds the scheme and a trailing slash, keeps a path prefix", (
 
 test("parseCli reads --url/--token/--token-file and ignores other switches", () => {
   assert.deepEqual(parseCli(["--url", "h:1", "--token=abc", "--no-sandbox", "-psn_0_123", "x"]),
-    { url: "h:1", token: "abc", tokenFile: undefined });
-  assert.deepEqual(parseCli(["--token-file", "/t"]), { url: undefined, token: undefined, tokenFile: "/t" });
+    { url: "h:1", token: "abc", tokenFile: undefined, localCore: undefined });
+  assert.deepEqual(parseCli(["--token-file", "/t"]), { url: undefined, token: undefined, tokenFile: "/t", localCore: undefined });
+  assert.equal(parseCli(["--local-core"]).localCore, true);
 });
 
 test("resolveConnection: command line > environment > saved > none", () => {

@@ -1,7 +1,7 @@
 // @ts-check
 // What: Electron main process of samvada-app, the desktop front end of a samvada core.
-// Why:  option A (thin client): the app connects to a core that runs elsewhere or on this machine, and shows the
-//       same UI as samvada-web. It never contains or starts core code; everything goes through API v1.
+// Why:  the app connects to a core that runs elsewhere (option A, thin client) or starts one of its own as a
+//       child process (option B, sidecar, core.js). It contains no core code; everything goes through API v1.
 // How:  1. find the connection (--url/--token, SAMVADA_URL/SAMVADA_TOKEN, saved, or ask in the connect window),
 //       2. check it with GET /api/v1/status, 3. start the local same-origin proxy (proxy.js) and open the UI from it.
 import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, session, shell } from "electron";
@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeCheck, DEFAULT_URL, loadSaved, normalizeUrl, parseCli, resolveConnection, saveConnection } from "./config.js";
+import { findCoreCommand, startLocalCore } from "./core.js";
 import { SESSION_COOKIE, startProxy } from "./proxy.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -28,7 +29,38 @@ const crypt = {
 /** @type {BrowserWindow | null} */ let connectWindow = null;
 /** @type {import("./proxy.js").LocalProxy | null} */ let proxy = null;
 /** @type {import("./config.js").Connection | null} */ let current = null;
+/** @type {import("./core.js").LocalCore | null} the core this app started itself, if any */ let localCore = null;
 /** @type {{ url: string, error: string | null }} */ let connectInitial = { url: DEFAULT_URL, error: null };
+
+/**
+ * Start the app's own core (sidecar) and return a connection to it. Re-uses it if already running.
+ * @returns {Promise<{ conn: import("./config.js").Connection } | { error: string }>}
+ */
+async function useLocalCore() {
+  if (!localCore) {
+    const command = findCoreCommand(process.env);
+    if (!command) {
+      return { error: "No samvada core found on this computer. Install it with `pip install git+https://github.com/ffuhrnew/samvada` "
+        + "(needs Python 3.11+), or set SAMVADA_CORE to the command that starts it." };
+    }
+    try {
+      // The core's own folder lives in the app's data folder: its identity is the user's address in the network.
+      localCore = await startLocalCore({ command, dataDir: path.join(app.getPath("userData"), "core"),
+        onLog: (line) => console.error("[core] " + line) });
+    } catch (e) {
+      return { error: /** @type {Error} */ (e).message };
+    }
+  }
+  const problem = await checkCore(localCore.url, localCore.token);
+  if (problem) { await stopLocalCore(); return { error: problem }; }
+  return { conn: { url: localCore.url, token: localCore.token, source: "local" } };
+}
+
+async function stopLocalCore() {
+  const c = localCore;
+  localCore = null;
+  if (c) await c.stop();
+}
 
 /**
  * Ask the core who it is. Returns null if the connection works, otherwise a sentence for the user.
@@ -110,7 +142,7 @@ function guardNavigation(win, origin) {
 function showConnect() {
   if (connectWindow && !connectWindow.isDestroyed()) { connectWindow.focus(); return; }
   const win = new BrowserWindow({
-    width: 520, height: 520, resizable: false, title: "Connect to a samvada core", show: false,
+    width: 520, height: 620, resizable: false, title: "Connect to a samvada core", show: false,
     webPreferences: {
       preload: path.join(HERE, "connect-preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false,
     },
@@ -141,11 +173,22 @@ ipcMain.handle("connect:submit", async (_e, /** @type {{ url: string, token: str
   return { error: null };
 });
 
+ipcMain.handle("connect:local", async () => {
+  const r = await useLocalCore();
+  if ("error" in r) return { error: r.error };
+  const w = connectWindow;
+  await openMain(r.conn);
+  connectWindow = null;
+  if (w && !w.isDestroyed()) w.destroy();
+  return { error: null };
+});
+
 /** Switch to another core: close the UI and ask again. */
 async function changeConnection() {
   connectInitial = { url: current ? current.url : DEFAULT_URL, error: null };
   showConnect();          // open first, so closing the main window does not quit the app
   await closeMain();
+  await stopLocalCore();  // a core we started is ours to stop; remote cores are left alone
 }
 
 function buildMenu() {
@@ -197,8 +240,16 @@ async function start() {
   });
   /** @type {import("./config.js").Connection | null} */
   let conn = null;
+  const cli = parseCli(appArgs());
+  if (cli.localCore) {
+    const r = await useLocalCore();
+    if ("conn" in r) { await openMain(r.conn); return; }
+    connectInitial = { url: DEFAULT_URL, error: r.error };
+    showConnect();
+    return;
+  }
   try {
-    conn = resolveConnection({ cli: parseCli(appArgs()), env: process.env, saved: await loadSaved(app.getPath("userData"), crypt) });
+    conn = resolveConnection({ cli, env: process.env, saved: await loadSaved(app.getPath("userData"), crypt) });
   } catch (e) {
     connectInitial = { url: DEFAULT_URL, error: /** @type {Error} */ (e).message };
   }
@@ -226,7 +277,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
-  app.on("before-quit", () => { void closeProxy(); });
+  app.on("before-quit", () => { void closeProxy(); void stopLocalCore(); });
   app.whenReady().then(start).catch((e) => {
     dialog.showErrorBox("samvada", String(e && e.stack ? e.stack : e));
     app.quit();

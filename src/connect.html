@@ -9,7 +9,7 @@
   @media (prefers-color-scheme: dark) { :root { --bg: #181a19; --fg: #e8e8e4; --muted: #9a9a94; --line: #34372f; --accent: #6fb8a2; --err: #f2938c; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { padding: 28px 32px; }
+  main { padding: 24px 32px; }
   h1 { font-size: 20px; margin: 0 0 4px; font-weight: 600; }
   p.lead { margin: 0 0 22px; color: var(--muted); }
   label { display: block; font-weight: 600; margin: 14px 0 4px; }
@@ -20,6 +20,8 @@
   .check { display: flex; gap: 8px; align-items: center; font-weight: normal; margin-top: 12px; }
   .error { color: var(--err); min-height: 1.4em; margin: 16px 0 0; white-space: pre-wrap; }
   button { margin-top: 18px; padding: 9px 18px; border: 0; border-radius: 6px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); margin-top: 0; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 24px 0 16px; }
   button:disabled { opacity: .6; cursor: default; }
 </style>
 </head>
@@ -37,6 +39,9 @@
     <p class="error" id="error" role="alert"></p>
     <button id="go" type="submit">Connect</button>
   </form>
+  <hr>
+  <p class="lead">No core running? Start one just for this app. It keeps its own identity and data in the app's folder.</p>
+  <button id="local" type="button" class="secondary">Start a local core on this computer</button>
 </main>
 <script src="connect.js"></script>
 </body>

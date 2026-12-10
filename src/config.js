@@ -15,7 +15,7 @@ const FILE = "connection.json";
  * @typedef {object} Connection
  * @property {string} url    normalised base URL of the core, ends with "/"
  * @property {string} [token]
- * @property {"cli" | "env" | "saved"} source
+ * @property {"cli" | "env" | "saved" | "local"} source
  */
 
 /**
@@ -52,15 +52,16 @@ export function normalizeUrl(input) {
  * Read `--url`, `--token` and `--token-file` from the command line; everything else (Chromium switches,
  * macOS `-psn_…`) is ignored.
  * @param {string[]} argv arguments after the executable (and after the app path in development)
- * @returns {{ url?: string, token?: string, tokenFile?: string }}
+ * @returns {{ url?: string, token?: string, tokenFile?: string, localCore?: boolean }}
  */
 export function parseCli(argv) {
   const { values } = parseArgs({
     args: argv, strict: false, allowPositionals: true,
-    options: { url: { type: "string" }, token: { type: "string" }, "token-file": { type: "string" } },
+    options: { url: { type: "string" }, token: { type: "string" }, "token-file": { type: "string" }, "local-core": { type: "boolean" } },
   });
   const str = (/** @type {unknown} */ v) => (typeof v === "string" && v ? v : undefined);
-  return { url: str(values.url), token: str(values.token), tokenFile: str(values["token-file"]) };
+  return { url: str(values.url), token: str(values.token), tokenFile: str(values["token-file"]),
+           localCore: values["local-core"] === true || undefined };
 }
 
 /**

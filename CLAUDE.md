@@ -13,8 +13,9 @@
 - License Apache-2.0, with a respectful reference to Mark Qvist / Reticulum (see NOTICE of the core).
 - Plan and status: OpenCloud `/samvada/PLAN.md` (core instance, read first); keep own file `/samvada/samvada-app.md`.
   Wishes for the core go into a "Wünsche an den Kern" section there; the core instance reads it at session start.
-- Decided (Friedrich, 10.12.): A) thin client against any core (`--url`, `--token`). B) (bundled core as sidecar)
-  may come later and needs a core `--port 0` mode. Built with Electron around samvada-web (fetched into ui/);
+- Decided (Friedrich, 10.12.): A) thin client against any core (`--url`, `--token`). B) own core as sidecar: DONE in
+  src/core.js (core flags `--port 0 --ready-line --exit-on-stdin-eof`, see core docs/sidecar.md); bundling Python + core
+  into the installers is still open. Built with Electron around samvada-web (fetched into ui/);
   a local same-origin proxy (src/proxy.js) forwards /api and /ws to the core.
 - Push to main for finished increments is allowed (working mode of 10.12.); no tags, no branch deletions from here.
 - Test containers (Debian 13 LXC, port 8000): one 10.10.10.122, two .213, three .156, four .149. Test tokens are given
