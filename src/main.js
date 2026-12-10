@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeCheck, DEFAULT_URL, loadSaved, normalizeUrl, parseCli, resolveConnection, saveConnection } from "./config.js";
-import { findCoreCommand, startLocalCore } from "./core.js";
+import { findCoreCommand, missingCoreMessage, startLocalCore } from "./core.js";
 import { SESSION_COOKIE, startProxy } from "./proxy.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -40,8 +40,7 @@ async function useLocalCore() {
   if (!localCore) {
     const command = findCoreCommand(process.env);
     if (!command) {
-      return { error: "No samvada core found on this computer. Install it with `pip install git+https://github.com/ffuhrnew/samvada` "
-        + "(needs Python 3.11+), or set SAMVADA_CORE to the command that starts it." };
+      return { error: missingCoreMessage() };
     }
     try {
       // The core's own folder lives in the app's data folder: its identity is the user's address in the network.

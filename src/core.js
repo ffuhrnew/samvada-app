@@ -8,6 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 /** Arguments that put the core into sidecar mode. */
@@ -22,28 +23,66 @@ export function splitCommand(text) {
 }
 
 /**
- * Find a command that runs the core, or null. Order: SAMVADA_CORE (explicit), `samvada` on PATH, then
- * a Python interpreter that can `import samvada`.
+ * Where the installed packages of the core put the program. A desktop app started from the Dock or the Start menu does
+ * not get the PATH of a shell, so `samvada` is not always found by name: these places are tried as well.
+ * @param {Record<string, string | undefined>} env
+ * @param {NodeJS.Platform} [platform]
+ * @param {string} [home]
+ * @returns {string[]}
+ */
+export function knownCorePaths(env, platform = process.platform, home = os.homedir()) {
+  if (platform === "win32") {
+    return [env.LOCALAPPDATA && path.win32.join(env.LOCALAPPDATA, "Programs", "samvada-core", "samvada.exe"),   // setup .exe (per user)
+      env.ProgramFiles && path.win32.join(env.ProgramFiles, "samvada-core", "samvada.exe"),
+      path.win32.join(home, ".local", "bin", "samvada.exe")].filter((p) => typeof p === "string");          // pipx
+  }
+  return platform === "darwin"
+    ? ["/usr/local/bin/samvada", "/opt/homebrew/bin/samvada", path.join(home, ".local", "bin", "samvada")]   // .pkg, Homebrew, pipx
+    : ["/usr/bin/samvada", "/usr/local/bin/samvada", path.join(home, ".local", "bin", "samvada")];           // .deb, local, pipx
+}
+
+/**
+ * Find a command that runs the core, or null. Order: SAMVADA_CORE (explicit), `samvada` on PATH, the places where the
+ * core's packages install it, then a Python interpreter that can `import samvada`.
  * @param {Record<string, string | undefined>} env
  * @param {(cmd: string[]) => boolean} [works] test hook: does this command exist? (default: really runs it)
+ * @param {string[]} [known] test hook: the install places to try (default: knownCorePaths for this system)
  * @returns {string[] | null}
  */
-export function findCoreCommand(env, works = defaultWorks) {
+export function findCoreCommand(env, works = defaultWorks, known = knownCorePaths(env)) {
   if (env.SAMVADA_CORE) return splitCommand(env.SAMVADA_CORE);
   /** @type {string[][]} */
   const candidates = [
     ["samvada"],
+    ...known.map((p) => [p]),
     ...(env.SAMVADA_PYTHON ? [[env.SAMVADA_PYTHON, "-m", "samvada"]] : []),
     ["python3", "-m", "samvada"], ["python", "-m", "samvada"], ["py", "-3", "-m", "samvada"],
   ];
   return candidates.find(works) || null;
 }
 
+/**
+ * The text shown when no usable core was found: what to install first, and where to get it.
+ * @param {NodeJS.Platform} [platform]
+ * @returns {string}
+ */
+export function missingCoreMessage(platform = process.platform) {
+  const file = platform === "win32" ? "the setup .exe (samvada-core-…-windows-x64-setup.exe)"
+    : platform === "darwin" ? "the .dmg (samvada-core-…-macos-arm64 or -x86_64), open it and run the .pkg"
+    : "the .deb (sudo apt install ./samvada_…_<arch>.deb)";
+  return "The app needs the samvada core on this computer for its own core, and none was found "
+    + "(or the one found is too old for the sidecar mode).\n\n"
+    + "1. Install the core first: download " + file + " from https://github.com/ffuhrnew/samvada/releases/latest.\n"
+    + "2. Optional, for a core that runs all the time: run the service script that comes with the package.\n"
+    + "3. Start this app again and choose the local core, or enter the address of a core that already runs.";
+}
+
 /** @param {string[]} cmd */
 function defaultWorks(cmd) {
-  // `--help` exits quickly and proves the package is importable without starting Reticulum.
-  const r = spawnSync(cmd[0], [...cmd.slice(1), "--help"], { stdio: "ignore", timeout: 20000 });
-  return r.status === 0;
+  // `--help` exits quickly and proves the package is importable without starting Reticulum. The help of a core with
+  // sidecar mode lists --ready-line; an older core is not usable here, so it counts as not found.
+  const r = spawnSync(cmd[0], [...cmd.slice(1), "--help"], { encoding: "utf8", timeout: 20000, windowsHide: true });
+  return r.status === 0 && String(r.stdout).includes("--ready-line");
 }
 
 /**

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { findCoreCommand, SIDECAR_ARGS, splitCommand, startLocalCore } from "../src/core.js";
+import { findCoreCommand, knownCorePaths, missingCoreMessage, SIDECAR_ARGS, splitCommand, startLocalCore } from "../src/core.js";
 
 const FAKE = `
 const args = process.argv.slice(2);
@@ -32,6 +32,33 @@ test("splitCommand and findCoreCommand honour SAMVADA_CORE, then PATH, then pyth
   assert.deepEqual(findCoreCommand({}, (c) => c[0] === "python3"), ["python3", "-m", "samvada"]);
   assert.deepEqual(findCoreCommand({ SAMVADA_PYTHON: "/v/py" }, (c) => c[0] === "/v/py"), ["/v/py", "-m", "samvada"]);
   assert.equal(findCoreCommand({}, () => false), null);
+});
+
+test("findCoreCommand also tries the places where the core's packages install it (no shell PATH in a GUI app)", () => {
+  const known = ["/usr/local/bin/samvada", "/opt/homebrew/bin/samvada"];
+  assert.deepEqual(findCoreCommand({}, (c) => c[0] === "/opt/homebrew/bin/samvada", known), ["/opt/homebrew/bin/samvada"]);
+  // PATH wins over the install places, the install places win over a Python that has the module.
+  assert.deepEqual(findCoreCommand({}, (c) => c[0] === "samvada" || c[0] === known[0], known), ["samvada"]);
+  assert.deepEqual(findCoreCommand({}, (c) => c[0] === known[0] || c[0] === "python3", known), [known[0]]);
+  assert.equal(findCoreCommand({}, () => false, known), null);
+});
+
+test("knownCorePaths per system: .deb, .pkg and setup .exe locations", () => {
+  assert.deepEqual(knownCorePaths({}, "linux", "/home/u"), ["/usr/bin/samvada", "/usr/local/bin/samvada", "/home/u/.local/bin/samvada"]);
+  assert.deepEqual(knownCorePaths({}, "darwin", "/Users/u"), ["/usr/local/bin/samvada", "/opt/homebrew/bin/samvada", "/Users/u/.local/bin/samvada"]);
+  const win = knownCorePaths({ LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local", ProgramFiles: "C:\\Program Files" }, "win32", "C:\\Users\\u");
+  assert.equal(win[0], "C:\\Users\\u\\AppData\\Local\\Programs\\samvada-core\\samvada.exe");
+  assert.equal(win[1], "C:\\Program Files\\samvada-core\\samvada.exe");
+  assert.deepEqual(knownCorePaths({}, "win32", "C:\\Users\\u"), ["C:\\Users\\u\\.local\\bin\\samvada.exe"]);
+});
+
+test("missingCoreMessage says: install the core first, then optionally the service, then the app", () => {
+  for (const [platform, word] of [["linux", ".deb"], ["darwin", ".dmg"], ["win32", "setup .exe"]]) {
+    const m = missingCoreMessage(/** @type {NodeJS.Platform} */ (platform));
+    assert.ok(m.includes(word), platform);
+    assert.ok(m.includes("github.com/ffuhrnew/samvada/releases/latest"));
+    assert.ok(m.indexOf("1. Install the core") < m.indexOf("2. Optional") && m.indexOf("2. Optional") < m.indexOf("3. Start this app"));
+  }
 });
 
 test("sidecar args are the ones documented by the core", () => {

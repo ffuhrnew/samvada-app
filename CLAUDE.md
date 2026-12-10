@@ -14,9 +14,13 @@
 - Plan and status: OpenCloud `/samvada/PLAN.md` (core instance, read first); keep own file `/samvada/samvada-app.md`.
   Wishes for the core go into a "Wünsche an den Kern" section there; the core instance reads it at session start.
 - Decided (Friedrich, 10.12.): A) thin client against any core (`--url`, `--token`). B) own core as sidecar: DONE in
-  src/core.js (core flags `--port 0 --ready-line --exit-on-stdin-eof`, see core docs/sidecar.md); bundling Python + core
-  into the installers is still open. Built with Electron around samvada-web (fetched into ui/);
-  a local same-origin proxy (src/proxy.js) forwards /api and /ws to the core.
+  src/core.js (core flags `--port 0 --ready-line --exit-on-stdin-eof`, see core docs/sidecar.md). The core is NOT bundled
+  into the app installers: it is installed separately from its own packages (.deb / setup .exe / .pkg+.dmg, core repo
+  `docs/install.md`, workflow `package`), and optionally run as a service on port 8000 with the script that comes with
+  the package. Order for users: 1. core package, 2. (optional) service script, 3. samvada-app. The app finds the program
+  via SAMVADA_CORE, PATH or the install places (src/core.js, knownCorePaths) and explains what to install when it is missing.
+  Built with Electron around samvada-web (fetched into ui/); a local same-origin proxy (src/proxy.js) forwards /api and
+  /ws to the core.
 - Push to main for finished increments is allowed (working mode of 10.12.); no tags, no branch deletions from here.
 - Test containers (Debian 13 LXC, port 8000): one 10.10.10.122, two .213, three .156, four .149. Test tokens are given
   by Friedrich in chat, never committed.

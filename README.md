@@ -8,8 +8,25 @@ network) or one the app starts itself as a child process (the *sidecar*, see bel
 through its API v1 (HTTP `/api/v1` + WebSocket `/ws`) and contains no core code. The interface is [samvada-web](https://github.com/ffuhrnew/samvada-web), bundled
 into the app; [samvada-tui](https://github.com/ffuhrnew/samvada-tui) is the terminal sister.
 
-**Status:** connect window, the full samvada-web UI, optional own core (sidecar, needs samvada installed),
-installers built by CI. No app icon yet; the core is not bundled yet.
+**Status:** connect window, the full samvada-web UI, optional own core (sidecar, needs the samvada core installed),
+installers built by CI. No app icon yet. The core is a separate install, it is not bundled into the app.
+
+## Install: core first, then (optionally) the service, then the app
+
+The app is only a client. The core (the program `samvada`) is installed separately, like a server:
+
+1. **Install the core.** Download the package for your system from the
+   [core's latest release](https://github.com/ffuhrnew/samvada/releases/latest) and install it:
+   `.deb` (`sudo apt install ./samvada_<version>_<arch>.deb`), setup `.exe` (Windows), `.dmg` with a `.pkg` (macOS).
+   It brings its own Python. Details: the core's `docs/install.md`.
+2. **Optional: run the core as a service** (a core that is always on, port 8000). Linux:
+   `sudo /usr/share/samvada/install-service.sh`; macOS: `/usr/local/share/samvada/install-service.sh`.
+   The token is in the service's `samvada.env` (Linux: `/opt/samvada/samvada.env`). Skip this step if you only want the
+   app's own core.
+3. **Install this app** and start it. Then either enter the address of a running core (the service:
+   `http://127.0.0.1:8000` + its token), or click *Start a local core on this computer*, which needs step 1 but not step 2.
+
+Without step 1 the button for the local core explains what is missing.
 
 ## Use
 
@@ -36,10 +53,11 @@ with `--local-core`). The app then runs `samvada --port 0 --ready-line --exit-on
 with a random token, and keeps its identity and data in the app's data folder (`<userData>/core`). When the app quits,
 the core stops with it. Your address in the network is that core's identity, so keep that folder.
 
-The app finds the core like this: `SAMVADA_CORE` (a full command), else `samvada` on the PATH, else a Python that can
-`import samvada` (`SAMVADA_PYTHON`, `python3`, `python`, `py -3`). Install it once with
-`pip install git+https://github.com/ffuhrnew/samvada` (Python 3.11 or newer). Bundling Python and the core into the
-installers is a later step.
+The app finds the core like this: `SAMVADA_CORE` (a full command), else `samvada` on the PATH, else the places where the
+core's packages install it (`/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`, `~/.local/bin`; on Windows
+`%LOCALAPPDATA%\Programs\samvada-core` and `%ProgramFiles%\samvada-core`; an app started from the Dock or Start menu has no
+shell PATH, hence these), else a Python that can `import samvada` (`SAMVADA_PYTHON`, `python3`, `python`, `py -3`).
+A core that does not offer `--ready-line` (too old) counts as not found. The core is a separate install, see above.
 
 ## How it works
 
