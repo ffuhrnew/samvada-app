@@ -20,6 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOKEN = "integration-token";
 const SECRET = crypto.randomBytes(32).toString("hex");
 const KNOWN_PEER = "c".repeat(32);     // samvada.testing.KNOWN_PEER: the FakeEngine can send to it
+const REMOTE_NODE = "d".repeat(32);    // fake_core.py: offers /file/big.bin
 
 /** @param {number} port @param {string} p @param {{ method?: string, headers?: Record<string, string>, body?: string }} [o] */
 function request(port, p, o = {}) {
@@ -73,6 +74,35 @@ describe("against a real core", { skip: HAVE_CORE ? false : `samvada not importa
     assert.ok(r.status === 200 || r.status === 201, r.body);
     const list = JSON.parse((await request(proxy.port, `/api/v1/conversations/${KNOWN_PEER}/messages`, { headers })).body);
     assert.ok(list.some((m) => m.content === "hello from the app"));
+  });
+
+  test("node files: upload (PUT, JSON base64), list, delete", async () => {
+    const content = crypto.randomBytes(400 * 1024);
+    const put = await request(proxy.port, "/api/v1/node/files/test.bin", {
+      method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ content_base64: content.toString("base64") }),
+    });
+    assert.equal(put.status, 200, put.body);
+    const list = JSON.parse((await request(proxy.port, "/api/v1/node/files", { headers })).body);
+    assert.ok(JSON.stringify(list).includes("test.bin"), JSON.stringify(list));
+    const del = await request(proxy.port, "/api/v1/node/files/test.bin", { method: "DELETE", headers });
+    assert.equal(del.status, 200, del.body);
+    assert.deepEqual(JSON.parse(del.body), { deleted: true });
+  });
+
+  test("download of a remote node's file: binary, 3 MB, named by Content-Disposition, with identify", async () => {
+    const r = await new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: proxy.port, path: `/api/v1/files/${REMOTE_NODE}?path=/file/big.bin&identify=1`, headers }, (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      }).on("error", reject);
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers["content-disposition"], 'attachment; filename="big.bin"');
+    assert.equal(r.headers["content-type"], "application/octet-stream");
+    assert.equal(r.body.length, 3 * 1024 * 1024);
+    assert.ok(r.body.equals(Buffer.from(Array.from({ length: 3 * 1024 * 1024 }, (_, i) => i % 256))));
   });
 
   test("the WebSocket says hello through the proxy", async () => {

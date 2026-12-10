@@ -190,6 +190,11 @@ async function start() {
   buildMenu();
   // No web page of the UI needs camera, notifications or the like.
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  // Downloads (samvada-web saves /file/ links via fetch → Blob → <a download>): always ask where to save,
+  // starting in the Downloads folder with the name the core gave in Content-Disposition.
+  session.fromPartition(PARTITION).on("will-download", (_e, item) => {
+    item.setSaveDialogOptions({ defaultPath: path.join(app.getPath("downloads"), item.getFilename()) });
+  });
   /** @type {import("./config.js").Connection | null} */
   let conn = null;
   try {

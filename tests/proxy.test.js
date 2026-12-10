@@ -16,7 +16,16 @@ const SECRET = "s".repeat(64);
 async function fakeCore() {
   /** @type {http.IncomingMessage[]} */
   const seen = [];
+  /** Called by a test once it saw the first part of the slow download; only then the core sends the rest. */
+  let release = () => {};
   const server = http.createServer((req, res) => {
+    if (req.url?.startsWith("/api/v1/files/")) {
+      // Like the core's download: binary, named by Content-Disposition, here sent in two parts with a pause.
+      res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": 'attachment; filename="big.bin"' });
+      res.write(Buffer.alloc(64 * 1024, 1));
+      release = () => res.end(Buffer.alloc(64 * 1024, 2));
+      return;
+    }
     let body = "";
     req.on("data", (c) => { body += c; });
     req.on("end", () => {
@@ -42,7 +51,7 @@ async function fakeCore() {
   await new Promise((r) => server.listen(0, "127.0.0.1", () => r(undefined)));
   const addr = /** @type {import("node:net").AddressInfo} */ (server.address());
   const close = () => { for (const s of sockets) s.destroy(); server.closeAllConnections(); server.close(); };
-  return { server, seen, close, url: `http://127.0.0.1:${addr.port}/`, host: `127.0.0.1:${addr.port}` };
+  return { server, seen, close, release: () => release(), url: `http://127.0.0.1:${addr.port}/`, host: `127.0.0.1:${addr.port}` };
 }
 
 /**
@@ -132,6 +141,32 @@ describe("proxy", () => {
     assert.equal(seen.headers.authorization, "Bearer OTHER");
     const q = JSON.parse((await request(proxy.port, "/api/v1/status?token=Q", { headers: ok })).body);
     assert.equal(q.headers.authorization, undefined);
+  });
+
+  test("streams a download without buffering and keeps Content-Disposition", async () => {
+    const result = await new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: proxy.port, path: "/api/v1/files/abc?path=/file/big.bin&identify=1", headers: ok }, (res) => {
+        let size = 0;
+        // If the proxy waited for the whole answer, this first chunk would never come (the core waits for it).
+        res.once("data", () => core.release());
+        res.on("data", (c) => { size += c.length; });
+        res.on("end", () => resolve({ status: res.statusCode, cd: res.headers["content-disposition"], size }));
+      }).on("error", reject);
+    });
+    assert.deepEqual(result, { status: 200, cd: 'attachment; filename="big.bin"', size: 128 * 1024 });
+  });
+
+  test("passes an upload above 500 kB and DELETE unchanged", async () => {
+    const content_base64 = Buffer.alloc(700 * 1024, 7).toString("base64");
+    const body = JSON.stringify({ content_base64 });
+    const put = JSON.parse((await request(proxy.port, "/api/v1/node/files/a.bin", {
+      method: "PUT", headers: { ...ok, "Content-Type": "application/json" }, body,
+    })).body);
+    assert.equal(put.method, "PUT");
+    assert.equal(put.body, body);
+    const del = JSON.parse((await request(proxy.port, "/api/v1/node/files/a.bin", { method: "DELETE", headers: ok })).body);
+    assert.equal(del.method, "DELETE");
+    assert.equal(del.path, "/api/v1/node/files/a.bin");
   });
 
   test("passes the core's error status through", async () => {

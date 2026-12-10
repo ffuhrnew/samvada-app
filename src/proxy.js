@@ -165,6 +165,10 @@ export async function startProxy(opts) {
     if (toCore) return forward(req, res);
     serveStatic(url.pathname, req, res);
   });
+  // No time limits here: a page or file over LoRa can take minutes, and only the app window can reach this server.
+  // Bodies are streamed in both directions (pipe), never buffered or size-limited; the core sets its own limits.
+  server.requestTimeout = 0;
+  server.timeout = 0;
 
   /** @param {http.IncomingMessage} req @param {http.ServerResponse} res */
   function forward(req, res) {
@@ -179,7 +183,8 @@ export async function startProxy(opts) {
       up.pipe(res);
     });
     upstream.on("error", (e) => sendError(res, 502, "core_unreachable", `${core.host}: ${e.message}`));
-    req.on("aborted", () => upstream.destroy());
+    // The window went away before the answer was complete (reload, closed): stop the request at the core too.
+    res.on("close", () => { if (!res.writableFinished) upstream.destroy(); });
     req.pipe(upstream);
   }
 
