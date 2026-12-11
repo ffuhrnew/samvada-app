@@ -169,6 +169,15 @@ describe("proxy", () => {
     assert.equal(del.path, "/api/v1/node/files/a.bin");
   });
 
+  test("passes transfer ids and the abort call (API 1.1.0) unchanged", async () => {
+    const page = JSON.parse((await request(proxy.port, "/api/v1/browse/abc?path=/page/index.mu&transfer=t-1&refresh=1", { headers: ok })).body);
+    assert.equal(page.path, "/api/v1/browse/abc?path=/page/index.mu&transfer=t-1&refresh=1");
+    const abort = JSON.parse((await request(proxy.port, "/api/v1/transfers/t-1", { method: "DELETE", headers: ok })).body);
+    assert.equal(abort.method, "DELETE");
+    assert.equal(abort.path, "/api/v1/transfers/t-1");
+    assert.equal(abort.headers.authorization, "Bearer T0K");
+  });
+
   test("passes the core's error status through", async () => {
     assert.equal((await request(proxy.port, "/api/v1/fail", { headers: ok })).status, 401);
   });
